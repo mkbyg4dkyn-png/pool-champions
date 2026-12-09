@@ -458,15 +458,15 @@ function createTeams() {
     );
   });
 
-// Red goalkeeper.
-createPlayer("red", 7, 10.8, 0, true);
+  // Red goalkeeper.
+  createPlayer("red", 7, 10.8, 0, true);
 
-controlledPlayer = players.find(
-  player => player.team === "blue" && player.number === 2
-);
+  controlledPlayer = players.find(
+    player => player.team === "blue" && player.number === 2
+  );
 }
   controlledPlayer = players[1];
-}
+
 
 // -------------------------
 // BALL
