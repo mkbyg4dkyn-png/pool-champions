@@ -217,6 +217,9 @@ function createPool() {
     new THREE.PlaneGeometry(
       POOL_LENGTH,
       POOL_WIDTH
+      80,
+      40
+    
     ),
     materials.water
   );
