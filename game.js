@@ -3,8 +3,8 @@ import * as THREE from "https://cdn.jsdelivr.net/npm/three@0.160.0/build/three.m
 
 "use strict";
 
-// POOL CHAMPIONS — BUILD 02
-// 3D offline water polo prototype
+// POOL CHAMPIONS — BUILD 03
+// Automatic team control + improved 3D water polo
 
 const $ = id => document.getElementById(id);
 
@@ -12,8 +12,9 @@ const canvas = $("gameCanvas");
 
 let scene, camera, renderer, clock;
 let players = [];
-let ball, ballVelocity;
-let controlledPlayer;
+let ball, ballVelocity, water;
+let controlledPlayer = null;
+let controlTeam = "blue";
 let gameRunning = false;
 let animationId = null;
 let matchInterval = null;
@@ -31,9 +32,12 @@ const HALF_WIDTH = POOL_WIDTH / 2;
 
 const materials = {
   water: new THREE.MeshStandardMaterial({
-    color: 0x087fa5,
-    roughness: 0.28,
-    metalness: 0.12
+    color: 0x087fa8,
+    roughness: 0.22,
+    metalness: 0.18,
+    transparent: true,
+    opacity: 0.88,
+    side: THREE.DoubleSide
   }),
   floor: new THREE.MeshStandardMaterial({
     color: 0x075477,
@@ -56,9 +60,6 @@ const materials = {
   }),
   yellow: new THREE.MeshStandardMaterial({
     color: 0xffdf65
-  }),
-  dark: new THREE.MeshStandardMaterial({
-    color: 0x09253b
   })
 };
 
@@ -94,8 +95,7 @@ $("backFromOnline").addEventListener("click", () => {
   showScreen("homeScreen");
 });
 
-// Online matchmaking is not connected yet.
-// These messages are intentionally honest.
+// Online server connection is a separate upgrade.
 $("createRoom").addEventListener("click", () => {
   $("onlineMessage").textContent =
     "Online rooms are coming in the multiplayer server upgrade. No room has been created yet.";
@@ -136,15 +136,9 @@ function initializeWorld() {
 
   scene = new THREE.Scene();
   scene.background = new THREE.Color(0x061629);
+  scene.fog = new THREE.Fog(0x061629, 35, 75);
 
-  camera = new THREE.PerspectiveCamera(
-    42,
-    1,
-    0.1,
-    100
-  );
-
-  // Broadcast-style side camera.
+  camera = new THREE.PerspectiveCamera(42, 1, 0.1, 100);
   camera.position.set(0, 14, 25);
   camera.lookAt(0, 0, 0);
 
@@ -155,23 +149,15 @@ function initializeWorld() {
   });
 
   renderer.setPixelRatio(
-    Math.min(window.devicePixelRatio || 1, 2)
+    Math.min(window.devicePixelRatio || 1, 1.5)
   );
 
   renderer.shadowMap.enabled = true;
   renderer.shadowMap.type = THREE.PCFSoftShadowMap;
   renderer.outputColorSpace = THREE.SRGBColorSpace;
-renderer.toneMapping = THREE.ACESFilmicToneMapping;
-renderer.toneMappingExposure = 1.2;
+  renderer.toneMapping = THREE.ACESFilmicToneMapping;
+  renderer.toneMappingExposure = 1.2;
 
-renderer.shadowMap.enabled = true;
-renderer.shadowMap.type = THREE.PCFSoftShadowMap;
-
-renderer.setPixelRatio(
-  Math.min(window.devicePixelRatio || 1, 1.5)
-);
-
-scene.fog = new THREE.Fog(0x061629, 35, 75);
   clock = new THREE.Clock();
 
   const ambient = new THREE.HemisphereLight(
@@ -179,22 +165,17 @@ scene.fog = new THREE.Fog(0x061629, 35, 75);
     0x15354d,
     2
   );
-
   scene.add(ambient);
 
-  const sun = new THREE.DirectionalLight(
-    0xffffff,
-    2.4
-  );
-
+  const sun = new THREE.DirectionalLight(0xffffff, 2.4);
   sun.position.set(-5, 15, 10);
   sun.castShadow = true;
   scene.add(sun);
 
   createPool();
   createGoals();
-  createBall();
   createTeams();
+  createBall();
 
   resizeRenderer();
 }
@@ -213,33 +194,21 @@ function createPool() {
   floor.receiveShadow = true;
   scene.add(floor);
 
-  const water = new THREE.Mesh(
+  water = new THREE.Mesh(
     new THREE.PlaneGeometry(
       POOL_LENGTH,
-      POOL_WIDTH
+      POOL_WIDTH,
       80,
       40
-    
     ),
     materials.water
   );
-// Build 03: Enhanced water appearance.
-if (water.material.color) {
-    water.material.color.setHex(0x087fa8);
-}
 
-water.material.transparent = true;
-water.material.opacity = 0.88;
-water.material.roughness = 0.22;
-water.material.metalness = 0.18;
-water.material.side = THREE.DoubleSide;
-water.material.needsUpdate = true;
   water.rotation.x = -Math.PI / 2;
   water.position.y = 0;
   water.receiveShadow = true;
   scene.add(water);
 
-  // Pool boundary lines.
   addLine(
     -HALF_LENGTH, 0.04, -HALF_WIDTH,
     HALF_LENGTH, 0.04, -HALF_WIDTH,
@@ -264,18 +233,15 @@ water.material.needsUpdate = true;
     0xffffff
   );
 
-  // Centre line.
   addLine(
     0, 0.05, -HALF_WIDTH,
     0, 0.05, HALF_WIDTH,
     0xffffff
   );
 
-  // Goal-area markings.
   addLine(-8, 0.06, -HALF_WIDTH, -8, 0.06, HALF_WIDTH, 0xffdf65);
   addLine(8, 0.06, -HALF_WIDTH, 8, 0.06, HALF_WIDTH, 0xffdf65);
 
-  // Pool lane markers.
   for (let z = -4; z <= 4; z += 2) {
     const marker = new THREE.Mesh(
       new THREE.BoxGeometry(0.25, 0.035, 0.25),
@@ -312,17 +278,12 @@ function createGoals() {
       roughness: 0.45
     });
 
-    // Goal posts and crossbar.
     const postGeometry = new THREE.CylinderGeometry(
       0.09, 0.09, 2.1, 12
     );
 
     [-1.7, 1.7].forEach(z => {
-      const post = new THREE.Mesh(
-        postGeometry,
-        goalMaterial
-      );
-
+      const post = new THREE.Mesh(postGeometry, goalMaterial);
       post.position.set(x, 1.05, z);
       post.castShadow = true;
       scene.add(post);
@@ -336,7 +297,6 @@ function createGoals() {
     crossbar.position.set(x, 2.1, 0);
     scene.add(crossbar);
 
-    // Back net.
     const net = new THREE.Mesh(
       new THREE.BoxGeometry(0.12, 2, 3.3),
       new THREE.MeshBasicMaterial({
@@ -363,7 +323,6 @@ function createPlayer(team, number, x, z, goalkeeper = false) {
     ? materials.blue
     : materials.red;
 
-  // Floating body.
   const body = new THREE.Mesh(
     new THREE.SphereGeometry(0.48, 20, 14),
     teamMaterial
@@ -374,7 +333,6 @@ function createPlayer(team, number, x, z, goalkeeper = false) {
   body.castShadow = true;
   group.add(body);
 
-  // Head.
   const head = new THREE.Mesh(
     new THREE.SphereGeometry(0.29, 18, 14),
     new THREE.MeshStandardMaterial({
@@ -387,7 +345,6 @@ function createPlayer(team, number, x, z, goalkeeper = false) {
   head.castShadow = true;
   group.add(head);
 
-  // Swim cap.
   const cap = new THREE.Mesh(
     new THREE.SphereGeometry(0.3, 18, 12),
     teamMaterial
@@ -397,7 +354,6 @@ function createPlayer(team, number, x, z, goalkeeper = false) {
   cap.position.set(0.42, 0.96, 0);
   group.add(cap);
 
-  // Player number.
   const marker = new THREE.Mesh(
     new THREE.SphereGeometry(0.12, 10, 8),
     materials.white
@@ -429,8 +385,7 @@ function createPlayer(team, number, x, z, goalkeeper = false) {
     z,
     homeX: x,
     homeZ: z,
-    speed: goalkeeper ? 2.1 : 3.2,
-    aiCooldown: Math.random() * 2
+    speed: goalkeeper ? 2.1 : 3.2
   };
 
   players.push(player);
@@ -440,7 +395,6 @@ function createPlayer(team, number, x, z, goalkeeper = false) {
 function createTeams() {
   players = [];
 
-  // Blue field players.
   const bluePositions = [
     [-5.5, -3],
     [-4.5, 0],
@@ -451,18 +405,11 @@ function createTeams() {
   ];
 
   bluePositions.forEach((position, index) => {
-    createPlayer(
-      "blue",
-      index + 1,
-      position[0],
-      position[1]
-    );
+    createPlayer("blue", index + 1, position[0], position[1]);
   });
 
-  // Blue goalkeeper.
   createPlayer("blue", 7, -10.8, 0, true);
 
-  // Red field players.
   const redPositions = [
     [5.5, -3],
     [4.5, 0],
@@ -473,24 +420,18 @@ function createTeams() {
   ];
 
   redPositions.forEach((position, index) => {
-    createPlayer(
-      "red",
-      index + 1,
-      position[0],
-      position[1]
-    );
+    createPlayer("red", index + 1, position[0], position[1]);
   });
 
-  // Red goalkeeper.
   createPlayer("red", 7, 10.8, 0, true);
 
   controlledPlayer = players.find(
-    player => player.team === "blue" && player.number === 2
+    player => player.team === controlTeam && player.number === 2
   );
 }
 
 // -------------------------
-// BALL
+// BALL AND POSSESSION
 // -------------------------
 
 function createBall() {
@@ -504,28 +445,64 @@ function createBall() {
   scene.add(ball);
 
   ballVelocity = new THREE.Vector3();
-  ball.userData.owner = controlledPlayer;
+  ball.userData.owner = null;
 }
 
 function attachBallToPlayer(player) {
+  if (!player) return;
+
   ball.userData.owner = player;
   ballVelocity.set(0, 0, 0);
 
   ball.position.set(
-    player.x + 0.65,
+    player.x + (player.team === "blue" ? 0.65 : -0.65),
     0.75,
     player.z
   );
+
+  updateControlledPlayer();
+}
+
+function updateControlledPlayer() {
+  const owner = ball.userData.owner;
+
+  // If our team has the ball, control the player holding it.
+  if (owner && owner.team === controlTeam) {
+    controlledPlayer = owner;
+    return;
+  }
+
+  // If the other team has the ball, control our nearest defender.
+  const targetPosition = owner
+    ? new THREE.Vector3(owner.x, 0, owner.z)
+    : ball.position;
+
+  const defenders = players.filter(player =>
+    player.team === controlTeam && !player.goalkeeper
+  );
+
+  defenders.sort((a, b) =>
+    distanceBetween(a, targetPosition) -
+    distanceBetween(b, targetPosition)
+  );
+
+  if (defenders.length > 0) {
+    controlledPlayer = defenders[0];
+  }
 }
 
 function resetBall() {
-  players.forEach(p => {
-    p.x = p.homeX;
-    p.z = p.homeZ;
-    p.group.position.set(p.x, 0, p.z);
+  players.forEach(player => {
+    player.x = player.homeX;
+    player.z = player.homeZ;
+    player.group.position.set(player.x, 0, player.z);
   });
 
-  attachBallToPlayer(controlledPlayer);
+  const startingPlayer = players.find(
+    player => player.team === controlTeam && player.number === 2
+  );
+
+  attachBallToPlayer(startingPlayer);
 }
 
 // -------------------------
@@ -538,6 +515,7 @@ function startOfflineMatch() {
   blueScore = 0;
   redScore = 0;
   timeLeft = 120;
+  controlTeam = "blue";
 
   $("blueScore").textContent = "0";
   $("redScore").textContent = "0";
@@ -588,10 +566,7 @@ function startOfflineMatch() {
   }, 1000);
 }
 
-$("startOffline").addEventListener(
-  "click",
-  startOfflineMatch
-);
+$("startOffline").addEventListener("click", startOfflineMatch);
 
 // -------------------------
 // TOUCH AND KEYBOARD
@@ -619,13 +594,8 @@ document.querySelectorAll("[data-move]").forEach(button => {
     setMove("stop");
   });
 
-  button.addEventListener("pointerleave", () => {
-    setMove("stop");
-  });
-
-  button.addEventListener("pointercancel", () => {
-    setMove("stop");
-  });
+  button.addEventListener("pointerleave", () => setMove("stop"));
+  button.addEventListener("pointercancel", () => setMove("stop"));
 });
 
 window.addEventListener("keydown", event => {
@@ -646,32 +616,17 @@ window.addEventListener("keydown", event => {
   if (key === "e") passBall();
 });
 
-window.addEventListener("keyup", () => {
-  setMove("stop");
-});
+window.addEventListener("keyup", () => setMove("stop"));
 
 // -------------------------
 // PLAYER MOVEMENT
 // -------------------------
 
 function clampPlayer(player) {
-  player.x = THREE.MathUtils.clamp(
-    player.x,
-    -11.3,
-    11.3
-  );
+  player.x = THREE.MathUtils.clamp(player.x, -11.3, 11.3);
+  player.z = THREE.MathUtils.clamp(player.z, -4.4, 4.4);
 
-  player.z = THREE.MathUtils.clamp(
-    player.z,
-    -4.4,
-    4.4
-  );
-
-  player.group.position.set(
-    player.x,
-    0,
-    player.z
-  );
+  player.group.position.set(player.x, 0, player.z);
 }
 
 function moveControlledPlayer(delta) {
@@ -680,11 +635,8 @@ function moveControlledPlayer(delta) {
   if (moveDirection.lengthSq() > 0) {
     const direction = moveDirection.clone().normalize();
 
-    controlledPlayer.x +=
-      direction.x * controlledPlayer.speed * delta;
-
-    controlledPlayer.z +=
-      direction.z * controlledPlayer.speed * delta;
+    controlledPlayer.x += direction.x * controlledPlayer.speed * delta;
+    controlledPlayer.z += direction.z * controlledPlayer.speed * delta;
 
     clampPlayer(controlledPlayer);
 
@@ -694,7 +646,7 @@ function moveControlledPlayer(delta) {
 
   if (ball.userData.owner === controlledPlayer) {
     ball.position.set(
-      controlledPlayer.x + 0.65,
+      controlledPlayer.x + (controlledPlayer.team === "blue" ? 0.65 : -0.65),
       0.75,
       controlledPlayer.z
     );
@@ -722,23 +674,15 @@ function updateAI(delta) {
 
     if (player.goalkeeper) {
       targetX = player.team === "blue" ? -10.8 : 10.8;
-
-      targetZ = THREE.MathUtils.clamp(
-        ball.position.z,
-        -2.3,
-        2.3
-      );
+      targetZ = THREE.MathUtils.clamp(ball.position.z, -2.3, 2.3);
     } else if (owner && owner.team !== player.team) {
-      targetX = ball.position.x +
-        (player.team === "blue" ? -1.1 : 1.1);
-
+      targetX = ball.position.x + (player.team === "blue" ? -1.1 : 1.1);
       targetZ = ball.position.z;
     } else if (!owner) {
       targetX = ball.position.x;
       targetZ = ball.position.z;
-    } else if (owner.team === player.team) {
-      targetX = player.homeX +
-        (player.team === "blue" ? 1.1 : -1.1);
+    } else {
+      targetX = player.homeX + (player.team === "blue" ? 1.1 : -1.1);
     }
 
     const dx = targetX - player.x;
@@ -746,11 +690,7 @@ function updateAI(delta) {
     const distance = Math.hypot(dx, dz);
 
     if (distance > 0.12) {
-      const step = Math.min(
-        player.speed * speedFactor * delta,
-        distance
-      );
-
+      const step = Math.min(player.speed * speedFactor * delta, distance);
       player.x += (dx / distance) * step;
       player.z += (dz / distance) * step;
     }
@@ -761,7 +701,7 @@ function updateAI(delta) {
       player.group.rotation.y = Math.atan2(dx, dz);
     }
 
-    // AI player picks up a nearby loose ball.
+    // AI collects a nearby loose ball.
     if (
       !ball.userData.owner &&
       distanceBetween(player, ball.position) < 0.75
@@ -769,26 +709,18 @@ function updateAI(delta) {
       attachBallToPlayer(player);
     }
 
-    // AI can shoot when close enough to the opponent's goal.
-    if (
-      ball.userData.owner === player &&
-      !player.goalkeeper
-    ) {
-      const attackingGoal = player.team === "blue"
-        ? 11.5
-        : -11.5;
+    // AI shoots when close to the opponent's goal.
+    if (ball.userData.owner === player && !player.goalkeeper) {
+      const attackingGoal = player.team === "blue" ? 11.5 : -11.5;
+      const closeToGoal = Math.abs(attackingGoal - player.x) < 5;
 
-      const closeToGoal =
-        Math.abs(attackingGoal - player.x) < 5;
-
-      if (
-        closeToGoal &&
-        Math.random() < 0.006 * speedFactor
-      ) {
+      if (closeToGoal && Math.random() < 0.006 * speedFactor) {
         aiShoot(player);
       }
     }
   });
+
+  updateControlledPlayer();
 }
 
 function distanceBetween(player, position) {
@@ -810,6 +742,8 @@ function aiShoot(player) {
     0,
     (Math.random() - 0.5) * 3
   );
+
+  updateControlledPlayer();
 }
 
 // -------------------------
@@ -817,12 +751,10 @@ function aiShoot(player) {
 // -------------------------
 
 function passBall() {
-  if (!gameRunning) return;
+  if (!gameRunning || !controlledPlayer) return;
 
   if (ball.userData.owner !== controlledPlayer) {
-    if (
-      distanceBetween(controlledPlayer, ball.position) < 1
-    ) {
+    if (distanceBetween(controlledPlayer, ball.position) < 1) {
       attachBallToPlayer(controlledPlayer);
     } else {
       return;
@@ -830,14 +762,14 @@ function passBall() {
   }
 
   const teammates = players.filter(player =>
-    player.team === controlledPlayer.team &&
+    player.team === controlTeam &&
     player !== controlledPlayer &&
     !player.goalkeeper
   );
 
   const target = teammates
     .filter(player =>
-      controlledPlayer.team === "blue"
+      controlTeam === "blue"
         ? player.x > controlledPlayer.x
         : player.x < controlledPlayer.x
     )
@@ -860,7 +792,7 @@ function passBall() {
 }
 
 function shootBall() {
-  if (!gameRunning) return;
+  if (!gameRunning || !controlledPlayer) return;
 
   const now = performance.now();
 
@@ -868,9 +800,7 @@ function shootBall() {
   lastShotTime = now;
 
   if (ball.userData.owner !== controlledPlayer) {
-    if (
-      distanceBetween(controlledPlayer, ball.position) < 1
-    ) {
+    if (distanceBetween(controlledPlayer, ball.position) < 1) {
       attachBallToPlayer(controlledPlayer);
     } else {
       return;
@@ -879,14 +809,15 @@ function shootBall() {
 
   ball.userData.owner = null;
 
-  const goalDirection =
-    controlledPlayer.team === "blue" ? 1 : -1;
+  const goalDirection = controlTeam === "blue" ? 1 : -1;
 
   ballVelocity.set(
     goalDirection * 14,
     0,
     (Math.random() - 0.5) * 2.5
   );
+
+  updateControlledPlayer();
 }
 
 $("passButton").addEventListener("click", passBall);
@@ -912,9 +843,7 @@ function updateBall(delta) {
   ball.position.x += ballVelocity.x * delta;
   ball.position.z += ballVelocity.z * delta;
 
-  ballVelocity.multiplyScalar(
-    Math.pow(0.985, delta * 60)
-  );
+  ballVelocity.multiplyScalar(Math.pow(0.985, delta * 60));
 
   if (ball.position.z > 4.6 || ball.position.z < -4.6) {
     ballVelocity.z *= -0.75;
@@ -925,7 +854,6 @@ function updateBall(delta) {
     );
   }
 
-  // Goal detection.
   if (
     ball.position.x > 12.2 &&
     Math.abs(ball.position.z) < 1.65
@@ -946,7 +874,6 @@ function updateBall(delta) {
     return;
   }
 
-  // Ball slows down naturally.
   if (ballVelocity.length() < 0.15) {
     ballVelocity.set(0, 0, 0);
   }
@@ -954,14 +881,14 @@ function updateBall(delta) {
   // Players collect a slow loose ball.
   if (ballVelocity.length() < 5) {
     for (const player of players) {
-      if (
-        distanceBetween(player, ball.position) < 0.65
-      ) {
+      if (distanceBetween(player, ball.position) < 0.65) {
         attachBallToPlayer(player);
         break;
       }
     }
   }
+
+  updateControlledPlayer();
 }
 
 function updateScore() {
@@ -1017,7 +944,6 @@ function resizeRenderer() {
   if (!width || !height) return;
 
   renderer.setSize(width, height, false);
-
   camera.aspect = width / height;
   camera.updateProjectionMatrix();
 }
@@ -1037,6 +963,7 @@ function animatePlayers(time) {
     ball.rotation.z += 0.025;
   }
 }
+
 function animateWater(elapsed) {
   if (!water || !water.geometry) return;
 
@@ -1056,8 +983,8 @@ function animateWater(elapsed) {
   positions.needsUpdate = true;
   water.geometry.computeVertexNormals();
 }
+
 function gameLoop() {
-  animateWater(elapsed);
   if (!gameRunning) return;
 
   animationId = requestAnimationFrame(gameLoop);
@@ -1069,6 +996,7 @@ function gameLoop() {
   updateAI(delta);
   updateBall(delta);
   animatePlayers(elapsed);
+  animateWater(elapsed);
 
   renderer.render(scene, camera);
 }
