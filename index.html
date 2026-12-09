@@ -1,96 +1,141 @@
+
 <!DOCTYPE html>
 <html lang="en">
 <head>
 <meta charset="UTF-8">
-<meta name="viewport" content="width=device-width, initial-scale=1.0">
-<meta name="theme-color" content="#061a30">
+<meta name="viewport" content="width=device-width,initial-scale=1,maximum-scale=1,user-scalable=no">
+<meta name="theme-color" content="#061629">
 <title>POOL CHAMPIONS</title>
 <style>
 *{box-sizing:border-box}
-body{margin:0;background:#061a30;color:white;font-family:Arial,sans-serif;text-align:center}
-header{padding:25px 12px}
-h1{font-size:clamp(30px,8vw,54px);margin:10px 0;color:#50d9ff;letter-spacing:2px}
-.subtitle{color:#b8dff0}
-main{max-width:900px;margin:auto;padding:15px}
-.panel{background:#102e49;border:1px solid #286184;border-radius:18px;padding:22px;margin:16px 0}
-button{border:0;border-radius:12px;padding:15px 22px;font-size:17px;font-weight:bold;cursor:pointer;color:#061a30;background:#50d9ff;margin:7px;min-width:135px}
-button.secondary{background:#d6efff}
+body{margin:0;background:#061629;color:#fff;font-family:Arial,sans-serif}
+button,input,select{font:inherit}
+button{border:0;border-radius:12px;padding:14px 20px;font-weight:800;background:#38d9ff;color:#061629;cursor:pointer}
 button:active{transform:scale(.97)}
 .hidden{display:none!important}
-select,input{padding:13px;border-radius:9px;border:0;font-size:16px;margin:8px;max-width:90%}
-#gameCanvas{width:100%;height: min(58vh,480px);display:block;background:#087ba0;border-radius:12px;touch-action:none}
-.hud{display:flex;justify-content:space-around;gap:8px;flex-wrap:wrap;margin:12px}
-.hud span{background:#194565;padding:10px 15px;border-radius:10px}
-.controls{display:flex;justify-content:space-between;align-items:center;gap:12px;margin-top:12px}
-.pad{display:grid;grid-template-columns:repeat(3,48px);gap:4px}
-.pad button{min-width:0;width:48px;height:44px;padding:4px;margin:0}
-.actions{display:flex;flex-direction:column}
-.actions button{min-width:90px}
-.note{color:#b8dff0;font-size:13px;line-height:1.5}
+header{text-align:center;padding:22px 12px 12px}
+h1{font-size:clamp(30px,8vw,54px);margin:0;color:#42dcff;letter-spacing:2px}
+header p{color:#a9c9df;font-size:12px;letter-spacing:3px}
+main{max-width:1000px;margin:auto;padding:12px}
+.panel{background:#102a43;border:1px solid #23516d;border-radius:20px;padding:22px;margin-bottom:16px;text-align:center}
+h2{margin-top:0}
+.menuButtons{display:grid;grid-template-columns:1fr 1fr;gap:12px}
+.menuButtons button{min-height:90px;font-size:20px}
+.secondary{background:#d7eaf5}
+.small{font-size:13px;color:#a9c9df;line-height:1.6}
+input,select{width:min(100%,300px);padding:14px;border-radius:10px;border:1px solid #52718a;background:#071b2e;color:white;margin:8px}
+#gameScreen{padding:10px}
+#gameCanvas{display:block;width:100%;height:min(58vh,500px);background:#087da3;border-radius:14px;touch-action:none}
+.scoreboard{display:flex;justify-content:space-around;align-items:center;gap:8px;padding:12px;flex-wrap:wrap}
+.score{font-size:23px;font-weight:900}
+#clock{font-size:20px;font-weight:bold;color:#ffe37b}
+.controls{display:flex;justify-content:space-between;align-items:center;gap:12px;padding:12px 2px}
+.pad{display:grid;grid-template-columns:repeat(3,48px);gap:5px}
+.pad button{width:48px;height:45px;padding:0;background:#d7eaf5}
+.actions{display:flex;flex-direction:column;gap:8px}
+.actions button{min-width:100px}
+.lobbyTeams{display:grid;grid-template-columns:1fr 1fr;gap:10px}
+.team{background:#0a2036;border-radius:14px;padding:12px}
+.blue{color:#56aaff}.red{color:#ff7474}
+.roster{font-size:13px;line-height:1.8;color:#d6e9f5}
+.roomCode{font-size:34px;font-weight:900;letter-spacing:5px;color:#ffe37b;margin:15px}
+footer{text-align:center;color:#68869b;font-size:11px;padding:20px}
+@media(max-width:420px){.panel{padding:15px}.menuButtons button{font-size:16px;padding:10px}.controls{gap:5px}}
 </style>
 </head>
 <body>
+
 <header>
 <h1>POOL CHAMPIONS</h1>
-<div class="subtitle">THE ULTIMATE WATER POLO EXPERIENCE</div>
+<p>THE ULTIMATE WATER POLO EXPERIENCE</p>
 </header>
 
 <main>
-<section id="menu" class="panel">
-<h2>CHOOSE YOUR GAME</h2>
-<button onclick="showOffline()">OFFLINE</button>
-<button onclick="showOnline()">ONLINE</button>
-<p class="note">Offline: play against AI. Online: create a room or join your friends.</p>
+
+<section id="homeScreen" class="panel">
+<h2>WELCOME TO THE POOL</h2>
+<p class="small">Build your team. Make your plays. Become champions.</p>
+<div class="menuButtons">
+<button id="offlineButton">🏊 OFFLINE</button>
+<button id="onlineButton">🌐 ONLINE</button>
+</div>
+<p class="small">Offline matches work without multiplayer. Online rooms require the game server.</p>
 </section>
 
-<section id="offline" class="panel hidden">
+<section id="offlineScreen" class="panel hidden">
 <h2>OFFLINE MATCH</h2>
-<p>Choose AI difficulty</p>
+<p>Choose your difficulty</p>
 <select id="difficulty">
 <option value="easy">Easy</option>
 <option value="medium" selected>Medium</option>
 <option value="hard">Hard</option>
 </select>
-<br>
-<button onclick="startGame()">START MATCH</button>
-<button class="secondary" onclick="backMenu()">BACK</button>
+<p class="small">7 vs 7 · Six field players · One goalkeeper per team</p>
+<button id="startOffline">START MATCH</button>
+<button class="secondary" id="backFromOffline">BACK</button>
 </section>
 
-<section id="online" class="panel hidden">
+<section id="onlineScreen" class="panel hidden">
 <h2>ONLINE MULTIPLAYER</h2>
-<p>Create a private room or join with a room number.</p>
-<button onclick="createRoom()">CREATE ROOM</button>
+<p class="small">Create a private room or join a friend.</p>
+<button id="createRoom">CREATE ROOM</button>
+<p>OR</p>
+<input id="roomInput" maxlength="6" inputmode="numeric" placeholder="6-digit room number">
 <br>
-<input id="roomCode" placeholder="Enter 6-digit room number" maxlength="6" inputmode="numeric">
-<br>
-<button onclick="joinRoom()">JOIN ROOM</button>
-<p id="onlineStatus" class="note">Online multiplayer needs the game server to be connected.</p>
-<button class="secondary" onclick="backMenu()">BACK</button>
+<button id="joinRoom">JOIN ROOM</button>
+<p id="onlineMessage" class="small">The online server must be configured before rooms can connect.</p>
+<button class="secondary" id="backFromOnline">BACK</button>
 </section>
 
-<section id="game" class="panel hidden">
-<div class="hud">
-<span>🔵 BLUE <b id="blueScore">0</b></span>
-<span id="clock">02:00</span>
-<span>🔴 RED <b id="redScore">0</b></span>
+<section id="lobbyScreen" class="panel hidden">
+<h2>MATCH LOBBY</h2>
+<p class="small">ROOM NUMBER</p>
+<div class="roomCode" id="displayRoomCode">------</div>
+<button id="copyRoom">COPY ROOM CODE</button>
+<div class="lobbyTeams">
+<div class="team">
+<h3 class="blue">BLUE TEAM</h3>
+<div class="roster" id="blueRoster">Waiting for players...</div>
 </div>
+<div class="team">
+<h3 class="red">RED TEAM</h3>
+<div class="roster" id="redRoster">Waiting for players...</div>
+</div>
+</div>
+<p id="lobbyStatus" class="small">0 / 14 players connected</p>
+<button id="startOnline">START MATCH</button>
+<button class="secondary" id="leaveRoom">LEAVE ROOM</button>
+</section>
+
+<section id="gameScreen" class="panel hidden">
+<div class="scoreboard">
+<div class="score blue">BLUE <span id="blueScore">0</span></div>
+<div id="clock">02:00</div>
+<div class="score red">RED <span id="redScore">0</span></div>
+</div>
+
 <canvas id="gameCanvas"></canvas>
+
 <div class="controls">
 <div class="pad">
-<span></span><button onclick="move(0,-1)">▲</button><span></span>
-<button onclick="move(-1,0)">◀</button><button onclick="move(0,0)">●</button><button onclick="move(1,0)">▶</button>
-<span></span><button onclick="move(0,1)">▼</button><span></span>
+<span></span><button data-move="up">▲</button><span></span>
+<button data-move="left">◀</button><button data-move="stop">●</button><button data-move="right">▶</button>
+<span></span><button data-move="down">▼</button><span></span>
 </div>
 <div class="actions">
-<button onclick="passBall()">PASS</button>
-<button onclick="shootBall()">SHOOT</button>
+<button id="passButton">PASS</button>
+<button id="shootButton">SHOOT</button>
 </div>
 </div>
-<p class="note">Use the arrows to swim. Pass to teammates and shoot toward the opposite goal.</p>
-<button class="secondary" onclick="exitGame()">EXIT MATCH</button>
+
+<p class="small">Swim, pass and shoot. Defend your goal and beat the opposition.</p>
+<button class="secondary" id="exitMatch">EXIT MATCH</button>
 </section>
+
 </main>
 
-<script src="game.js"></script>
+<footer>POOL CHAMPIONS · BUILD 02</footer>
+
+<script type="module" src="game.js"></script>
 </body>
 </html>
