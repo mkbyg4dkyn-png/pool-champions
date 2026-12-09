@@ -465,8 +465,6 @@ function createTeams() {
     player => player.team === "blue" && player.number === 2
   );
 }
-  controlledPlayer = players[1];
-
 
 // -------------------------
 // BALL
