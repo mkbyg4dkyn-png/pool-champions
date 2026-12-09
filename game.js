@@ -220,7 +220,17 @@ function createPool() {
     ),
     materials.water
   );
+// Build 03: Enhanced water appearance.
+if (water.material.color) {
+    water.material.color.setHex(0x087fa8);
+}
 
+water.material.transparent = true;
+water.material.opacity = 0.88;
+water.material.roughness = 0.22;
+water.material.metalness = 0.18;
+water.material.side = THREE.DoubleSide;
+water.material.needsUpdate = true;
   water.rotation.x = -Math.PI / 2;
   water.position.y = 0;
   water.receiveShadow = true;
