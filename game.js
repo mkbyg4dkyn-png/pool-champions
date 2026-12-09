@@ -1037,8 +1037,27 @@ function animatePlayers(time) {
     ball.rotation.z += 0.025;
   }
 }
+function animateWater(elapsed) {
+  if (!water || !water.geometry) return;
 
+  const positions = water.geometry.attributes.position;
+
+  for (let i = 0; i < positions.count; i++) {
+    const x = positions.getX(i);
+    const y = positions.getY(i);
+
+    const wave =
+      Math.sin(x * 0.7 + elapsed * 1.8) * 0.045 +
+      Math.cos(y * 1.1 + elapsed * 1.3) * 0.035;
+
+    positions.setZ(i, wave);
+  }
+
+  positions.needsUpdate = true;
+  water.geometry.computeVertexNormals();
+}
 function gameLoop() {
+  animateWater(elapsed);
   if (!gameRunning) return;
 
   animationId = requestAnimationFrame(gameLoop);
